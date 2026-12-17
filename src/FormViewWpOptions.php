@@ -32,6 +32,7 @@ class FormViewWpOptions extends FormView
         $markup .= $this->fieldHelp($field);
         $markup .= $this->fieldWrapEnd($field);
         $markup .= '</td>';
+        $markup .= '</tr>';
 
         return $markup;
     }

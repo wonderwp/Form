@@ -18,7 +18,7 @@ class WpTerm extends AbstractRule
     }
 
     /** @inheritdoc */
-    public function validate($termId)
+    public function validate($termId): bool
     {
         if ($termId === null) {
             return true;

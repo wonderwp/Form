@@ -104,6 +104,39 @@ class FormTest extends TestCase
         $this->assertEquals($data['test2'], $this->form->getField('test2')->getValue());
     }
 
+    public function testFillShouldKeepBackslashesIntact()
+    {
+        $this->form->setFields([]);
+        $field = new InputField('msg', null);
+        $this->form->addField($field);
+
+        $this->form->fill(['msg' => 'C:\\temp']);
+
+        $this->assertSame('C:\\temp', $field->getValue());
+    }
+
+    public function testFillShouldKeepApostrophesIntact()
+    {
+        $this->form->setFields([]);
+        $field = new InputField('msg', null);
+        $this->form->addField($field);
+
+        $this->form->fill(['msg' => "O'Reilly"]);
+
+        $this->assertSame("O'Reilly", $field->getValue());
+    }
+
+    public function testFillShouldKeepTheStringZero()
+    {
+        $this->form->setFields([]);
+        $field = new InputField('q', null);
+        $this->form->addField($field);
+
+        $this->form->fill(['q' => '0']);
+
+        $this->assertSame('0', $field->getValue());
+    }
+
     public function testGetViewShouldreturnInstanceOfFormView()
     {
         $this->assertInstanceOf(FormViewInterface::class, $this->form->getView());

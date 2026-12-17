@@ -2,6 +2,10 @@
 
 declare(strict_types=1);
 
+if (PHP_SAPI !== 'cli') {
+    exit;
+}
+
 use WonderWp\Component\DependencyInjection\Container;
 use WonderWp\Component\Form\Form;
 use WonderWp\Component\Form\FormGroup;

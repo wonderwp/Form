@@ -1,9 +1,8 @@
 <?php
 
+defined('ABSPATH') || exit;
 use Respect\Validation\Factory;
 use WonderWp\Component\Form\Form;
-use WonderWp\Component\Form\FormManager;
-use WonderWp\Component\Form\FormService;
 use WonderWp\Component\Form\FormValidator;
 use WonderWp\Component\Form\FormView;
 use WonderWp\Component\Form\FormViewReadOnly;
