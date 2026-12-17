@@ -10,6 +10,7 @@ use WonderWp\Component\Form\Field\FieldGroupInterface;
 use WonderWp\Component\Form\Field\FieldInterface;
 use WonderWp\Component\Form\Field\SelectField;
 use function WonderWp\Functions\array_merge_recursive_distinct;
+use function WonderWp\Functions\paramsToHtml;
 
 class FormView implements FormViewInterface
 {
@@ -741,36 +742,13 @@ class FormView implements FormViewInterface
     }
 
     /**
-     * HTML attribute string. Values are escaped with esc_attr(); names that are not valid
-     * attribute names are dropped. An array value is joined with spaces (classes), a null
-     * value renders a bare attribute (e.g. "required").
-     *
-     * This duplicates what WonderWp\Functions\paramsToHtml() is meant to do, on purpose for
-     * now: the wonderwp/functions package hasn't had its own security pass in this campaign
-     * yet, and paramsToHtml() doesn't escape its values. Fixing that here would mean reaching
-     * into a package that isn't in scope. Once wonderwp/functions escapes paramsToHtml()
-     * itself, this method should be removed and every call site above should call the fixed
-     * paramsToHtml() instead.
+     * HTML attribute string. Kept as its own method so every call site above has a stable
+     * name to call; the actual escaping now lives in WonderWp\Functions\paramsToHtml(),
+     * fixed in that package's own security pass (FN-001) — delegate to it instead of
+     * duplicating it here.
      */
     protected function htmlAttributes(array $attributes): string
     {
-        $html = '';
-        foreach ($attributes as $name => $value) {
-            if (!is_string($name) || !preg_match('/^[a-zA-Z_:][a-zA-Z0-9_:.-]*$/', $name)) {
-                continue;
-            }
-            if (is_array($value)) {
-                $value = implode(' ', array_filter(array_map(static fn ($v) => is_scalar($v) ? (string) $v : '', $value), 'strlen'));
-            } elseif (is_object($value)) {
-                $value = method_exists($value, '__toString') ? (string) $value : '';
-            }
-            if ($value === null) {
-                $html .= ' ' . $name;
-                continue;
-            }
-            $html .= ' ' . $name . '="' . esc_attr((string) $value) . '"';
-        }
-
-        return $html;
+        return paramsToHtml($attributes);
     }
 }
