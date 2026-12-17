@@ -17,7 +17,8 @@ use WonderWp\Component\Form\FormValidator;
 
 /**
  * FORM-002: built-in structure checks (reject out-of-list choices, reject arrays for
- * single-value fields, strictOptions escape hatch) and the HoneyPotField rule.
+ * single-value fields, strictOptions escape hatch). HoneyPotField's own behavior -- it must
+ * never fail validation -- is covered here too; see HoneyPotFieldTest for wasFilled() itself.
  */
 class FormValidatorCoverageTest extends TestCase
 {
@@ -116,13 +117,16 @@ class FormValidatorCoverageTest extends TestCase
         $this->assertArrayHasKey('email', $errors);
     }
 
-    public function testHoneyPotFilledIsRejected()
+    /**
+     * Revised after review on PR #14: a filled honeypot must not make validate() fail -- that
+     * would tell the bot its guess was wrong, defeating the trick. The field's own wasFilled()
+     * is how the caller finds out instead, separately from validation (see HoneyPotFieldTest).
+     */
+    public function testHoneyPotFilledDoesNotFailValidation()
     {
         $field = new HoneyPotField('hp', null);
 
-        $errors = $this->validate($field, ['hp' => 'bot']);
-
-        $this->assertArrayHasKey('hp', $errors);
+        $this->assertSame([], $this->validate($field, ['hp' => 'bot']));
     }
 
     public function testHoneyPotEmptyOrAbsentIsAccepted()

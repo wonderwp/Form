@@ -81,7 +81,7 @@ $form->addField(new NonceField('wwp_smoke_nonce'));
 $nonceValue = $form->getField('wwp_smoke_nonce')->getValue();
 
 // D4: fill() reads submitted data (and does not crash on a partial submit).
-$form->fill(['name' => '"><script>alert(1)</script>', 'pwd' => 'S3cret!']);
+$form->fill(['name' => '"><script>alert(1)</script>', 'pwd' => 'S3cret!', 'hp' => 'a-bot-filled-this']);
 
 wwp_form_smoke_assert($form->getField('name')->getValue() === '"><script>alert(1)</script>', 'fill() keeps the submitted value verbatim');
 
@@ -98,7 +98,8 @@ $badErrors = $validator->validate([
 ]);
 
 wwp_form_smoke_assert(isset($badErrors['dest']['structure']), 'FORM-002: an out-of-list select choice is rejected');
-wwp_form_smoke_assert(isset($badErrors['hp']), 'FORM-002: a filled honeypot is rejected');
+wwp_form_smoke_assert(!isset($badErrors['hp']), 'FORM-002: a filled honeypot does not fail validation');
+wwp_form_smoke_assert($form->getField('hp')->wasFilled(), 'FORM-002: a filled honeypot is still detectable via wasFilled()');
 
 $goodErrors = $validator->validate([
     'name' => 'Visitor',

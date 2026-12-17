@@ -47,56 +47,91 @@ class FormValidator implements FormValidatorInterface
     protected function validateGroupOfFields(array $fields, array $data, $translationDomain = 'default')
     {
         $errors = [];
-        if (!empty($fields)) {
-            foreach ($fields as $field) {
-                $fieldErrors  = [];
-                $displayRules = $field->getDisplayRules();
-                $htmlName     = (string) ($displayRules['inputAttributes']['name'] ?? $field->getName());
-                $isMultiple   = $field instanceof CheckBoxesField || !empty($displayRules['inputAttributes']['multiple']);
-                $fieldData    = FieldDataLocator::extract($htmlName, $data, $isMultiple);
+        foreach ($fields as $field) {
+            $fieldErrors = $this->validateField($field, $data, $translationDomain);
+            if (!empty($fieldErrors)) {
+                $field->setErrors($fieldErrors);
+                $errors[$field->getName()] = $fieldErrors;
+            }
+        }
 
-                $label = $displayRules['label'] ?? null;
-                $name  = is_string($label) && $label !== '' ? wp_strip_all_tags($label) : $field->getName();
+        return $errors;
+    }
 
-                // Built-in checks, before the developer's rules: shape of the value and allowed options.
-                $structureError = $this->checkStructure($field, $fieldData, $translationDomain);
-                if ($structureError !== null) {
-                    $fieldErrors['structure'] = $structureError;
-                }
+    /**
+     * Validates one field against $data: the built-in structure check first, then every rule
+     * the developer attached to it.
+     *
+     * @return array<string,string> one message per failed rule, keyed by the rule's own name.
+     */
+    protected function validateField(FieldInterface $field, array $data, $translationDomain): array
+    {
+        $fieldErrors  = [];
+        $displayRules = $field->getDisplayRules();
+        $htmlName     = (string) ($displayRules['inputAttributes']['name'] ?? $field->getName());
+        $isMultiple   = $field instanceof CheckBoxesField || !empty($displayRules['inputAttributes']['multiple']);
+        $fieldData    = FieldDataLocator::extract($htmlName, $data, $isMultiple);
 
-                $validationRules = $field->getValidationRules();
+        // Built-in check, before the developer's rules: shape of the value and allowed options.
+        $structureError = $this->checkStructure($field, $fieldData, $translationDomain);
+        if ($structureError !== null) {
+            $fieldErrors['structure'] = $structureError;
+        }
 
-                foreach ($validationRules as $validator) {
-                    // Respect a name the developer already set explicitly; only fall back to the
-                    // field's own label/name, instead of always overwriting it (D3).
-                    if ($validator->getName() === null) {
-                        $validator->setName($name);
-                    }
+        $label = $displayRules['label'] ?? null;
+        $name  = is_string($label) && $label !== '' ? wp_strip_all_tags($label) : $field->getName();
 
-                    // Accept any Validatable, not just a composite with getRules() (a bare rule works too).
-                    $rules = $validator instanceof AbstractComposite ? $validator->getRules() : [$validator];
-
-                    foreach ($rules as $rule) {
-                        try {
-                            $rule->assert($fieldData);
-                        } catch (ValidationException $exception) {
-                            $exception = apply_filters('wwp.formvalidator.exception.triggered', $exception, $this->formInstance, $field, $fieldData);
-                            // Translate the final rendered message as a whole: never re-parse it as a
-                            // template (FORM-003) -- it may itself contain the submitted value.
-                            $errorMsg = __($exception->getMessage(), $translationDomain);
-                            $key      = $this->getRuleErrorKey($rule);
-                            $fieldErrors[$key] = $errorMsg;
-                        }
-                    }
-                }
-
-                if (!empty($fieldErrors)) {
-                    $field->setErrors($fieldErrors);
-                    $errors[$field->getName()] = $fieldErrors;
+        foreach ($field->getValidationRules() as $validator) {
+            foreach ($this->resolveRules($validator, $name) as $rule) {
+                $ruleError = $this->checkRule($rule, $fieldData, $translationDomain, $field);
+                if ($ruleError !== null) {
+                    [$key, $message]   = $ruleError;
+                    $fieldErrors[$key] = $message;
                 }
             }
         }
-        return $errors;
+
+        return $fieldErrors;
+    }
+
+    /**
+     * The rules to check for one validator attached to a field: its own rules when it's a
+     * composite (a bare rule works too, not just a composite with getRules()), each one given
+     * the field's name -- unless the developer already set one explicitly, which is respected
+     * instead of always overwritten (D3).
+     *
+     * @return Validatable[]
+     */
+    protected function resolveRules(Validatable $validator, string $name): array
+    {
+        if ($validator->getName() === null) {
+            $validator->setName($name);
+        }
+
+        return $validator instanceof AbstractComposite ? $validator->getRules() : [$validator];
+    }
+
+    /**
+     * Checks one rule against a field's value.
+     *
+     * @param mixed $fieldData
+     * @return array{0:string,1:string}|null [errorKey, message], or null when the rule passes.
+     */
+    protected function checkRule(Validatable $rule, $fieldData, $translationDomain, FieldInterface $field): ?array
+    {
+        try {
+            $rule->assert($fieldData);
+
+            return null;
+        } catch (ValidationException $exception) {
+            $exception = apply_filters('wwp.formvalidator.exception.triggered', $exception, $this->formInstance, $field, $fieldData);
+            // Translate the final rendered message as a whole: never re-parse it as a
+            // template (FORM-003) -- it may itself contain the submitted value.
+            $errorMsg = __($exception->getMessage(), $translationDomain);
+            $key      = $this->getRuleErrorKey($rule);
+
+            return [$key, $errorMsg];
+        }
     }
 
     /**
@@ -123,13 +158,33 @@ class FormValidator implements FormValidatorInterface
             $value = [$value];
         }
 
-        if ($field instanceof OptionsFieldInterface && ($displayRules['strictOptions'] ?? true) && $field->getOptions() !== []) {
-            $allowed   = array_map('strval', $this->flattenOptionKeys($field->getOptions()));
-            $submitted = $isCheckboxes ? array_keys($value) : ($isMultiple ? array_values($value) : [$value]);
-            foreach ($submitted as $choice) {
-                if (!is_scalar($choice) || !in_array((string) $choice, $allowed, true)) {
-                    return __('This value is not one of the available choices.', $translationDomain);
-                }
+        if ($this->shouldCheckOptions($field, $displayRules)) {
+            return $this->checkOptionsChoice($field, $value, $isCheckboxes, $isMultiple, $translationDomain);
+        }
+
+        return null;
+    }
+
+    /** Whether a field's submitted value must be one of its own declared option keys. */
+    protected function shouldCheckOptions(FieldInterface $field, array $displayRules): bool
+    {
+        return $field instanceof OptionsFieldInterface
+            && ($displayRules['strictOptions'] ?? true)
+            && $field->getOptions() !== [];
+    }
+
+    /**
+     * @param OptionsFieldInterface $field
+     * @param array $value
+     */
+    protected function checkOptionsChoice(FieldInterface $field, $value, bool $isCheckboxes, bool $isMultiple, $translationDomain): ?string
+    {
+        $allowed   = array_map('strval', $this->flattenOptionKeys($field->getOptions()));
+        $submitted = $isCheckboxes ? array_keys($value) : ($isMultiple ? array_values($value) : [$value]);
+
+        foreach ($submitted as $choice) {
+            if (!is_scalar($choice) || !in_array((string) $choice, $allowed, true)) {
+                return __('This value is not one of the available choices.', $translationDomain);
             }
         }
 

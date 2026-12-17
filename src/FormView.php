@@ -742,8 +742,15 @@ class FormView implements FormViewInterface
 
     /**
      * HTML attribute string. Values are escaped with esc_attr(); names that are not valid
-     * attribute names are dropped. An array value is joined with spaces (classes),
-     * a null value renders a bare attribute (e.g. "required") (FORM-003).
+     * attribute names are dropped. An array value is joined with spaces (classes), a null
+     * value renders a bare attribute (e.g. "required").
+     *
+     * This duplicates what WonderWp\Functions\paramsToHtml() is meant to do, on purpose for
+     * now: the wonderwp/functions package hasn't had its own security pass in this campaign
+     * yet, and paramsToHtml() doesn't escape its values. Fixing that here would mean reaching
+     * into a package that isn't in scope. Once wonderwp/functions escapes paramsToHtml()
+     * itself, this method should be removed and every call site above should call the fixed
+     * paramsToHtml() instead.
      */
     protected function htmlAttributes(array $attributes): string
     {

@@ -99,22 +99,31 @@ class Form implements FormInterface, JsonSerializable
             return $this;
         }
         if (!empty($groupName)) {
-            /** @var FormGroup $group */
-            $group = isset($this->groups[$groupName]) ? $this->groups[$groupName] : null;
-            if (is_object($group)) {
-                $group->addField($field);
-            } else {
-                _doing_it_wrong(
-                    __METHOD__,
-                    sprintf('Unknown group "%s" ; field "%s" was not added to the form.', $groupName, $field->getName()),
-                    '1.1.0'
-                );
-            }
+            $this->addFieldToNamedGroup($field, $groupName);
         } else {
             $this->fields[$field->getName()] = $field;
         }
 
         return $this;
+    }
+
+    /**
+     * Adds a field to one of the form's own groups, by name. Warns and drops the field when the
+     * group doesn't exist, instead of failing silently (D5).
+     */
+    protected function addFieldToNamedGroup(FieldInterface $field, $groupName): void
+    {
+        /** @var FormGroup|null $group */
+        $group = isset($this->groups[$groupName]) ? $this->groups[$groupName] : null;
+        if (is_object($group)) {
+            $group->addField($field);
+        } else {
+            _doing_it_wrong(
+                __METHOD__,
+                sprintf('Unknown group "%s" ; field "%s" was not added to the form.', $groupName, $field->getName()),
+                '1.1.0'
+            );
+        }
     }
 
     /** @inheritdoc */

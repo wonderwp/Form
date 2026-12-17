@@ -47,6 +47,46 @@ class D5BundledBugsTest extends TestCase
         $this->assertSame(['' => '', 1 => 'Top', 2 => 'Child'], $field->getOptions());
     }
 
+    /**
+     * Review question (PR #14): does moving TranslatedCategoryField onto TranslatableFieldTrait
+     * "untranslate" the options? It changes where the text domain comes from (setTextDomain() or
+     * the wwp_forms.translatable_field.default_textdomain filter, no longer the removed
+     * WWP_THEME_TEXTDOMAIN constant -- an intentional, already-decided change, D5), but the
+     * translation itself still runs through __('term_<slug>', $domain) exactly as before. These
+     * two tests prove the new text-domain source is honored, and the next one proves the
+     * extracted translateCategoryName() still falls back correctly when untranslated.
+     */
+    public function testTranslatedCategoryFieldUsesAnExplicitTextDomainWhenSet()
+    {
+        $field = new TranslatedCategoryField('tcat', null);
+        $field->setTextDomain('shop');
+
+        $this->assertSame('shop', $field->getTextDomain());
+    }
+
+    public function testTranslatedCategoryFieldUsesTheDefaultTextdomainFilterWhenNoneSet()
+    {
+        $GLOBALS['wwp_test_filters']['wwp_forms.translatable_field.default_textdomain'] = 'theme-domain';
+
+        try {
+            $field = new TranslatedCategoryField('tcat', null);
+
+            $this->assertSame('theme-domain', $field->getTextDomain());
+        } finally {
+            unset($GLOBALS['wwp_test_filters']['wwp_forms.translatable_field.default_textdomain']);
+        }
+    }
+
+    public function testTranslateCategoryNameFallsBackToCategoryNameWhenUntranslated()
+    {
+        $field    = new TranslatedCategoryField('tcat', null);
+        $category = (object) ['term_id' => 9, 'name' => "Kids' shoes", 'slug' => 'kids-shoes'];
+
+        $method = new \ReflectionMethod($field, 'translateCategoryName');
+
+        $this->assertSame("Kids' shoes", $method->invoke($field, $category));
+    }
+
     public function testOnlyFirstGeneratedRadioCarriesTheGroupsNotEmptyRule()
     {
         $field = new RadioField('size', null, [], [v::notEmpty()]);
@@ -80,5 +120,31 @@ class D5BundledBugsTest extends TestCase
 
         $this->assertSame([], $form->getFields());
         $this->assertNotEmpty($GLOBALS['wwp_test_doing_it_wrong']);
+    }
+
+    public function testAddFieldToNamedGroupWarnsInIsolation()
+    {
+        $GLOBALS['wwp_test_doing_it_wrong'] = [];
+
+        $form   = new Form('f');
+        $field  = new InputField('y', null);
+        $method = new \ReflectionMethod($form, 'addFieldToNamedGroup');
+
+        $method->invoke($form, $field, 'unknown-group');
+
+        $this->assertNotEmpty($GLOBALS['wwp_test_doing_it_wrong']);
+    }
+
+    public function testAddFieldToNamedGroupAddsToAnExistingGroupInIsolation()
+    {
+        $form  = new Form('f');
+        $group = new \WonderWp\Component\Form\FormGroup('g', 'title');
+        $form->addGroup($group);
+        $field  = new InputField('y', null);
+        $method = new \ReflectionMethod($form, 'addFieldToNamedGroup');
+
+        $method->invoke($form, $field, 'g');
+
+        $this->assertArrayHasKey('y', $group->getFields());
     }
 }
