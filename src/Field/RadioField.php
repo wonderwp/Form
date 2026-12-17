@@ -37,7 +37,7 @@ class RadioField extends FieldGroup implements OptionsFieldInterface
             foreach ($this->options as $val => $label) {
                 $optFieldName           = $name . '__' . $val . '';
                 $defaultOptDisplayRules = [
-                    'label'           => $label,
+                    'label'           => esc_html((string) $label),
                     'labelInverted'   => true,
                     'inputAttributes' => [
                         'name'  => $name,
@@ -66,6 +66,7 @@ class RadioField extends FieldGroup implements OptionsFieldInterface
                 $optField = new InputField($optFieldName, isset($this->value[$val]) ? $this->value[$val] : null, $optDisplayRules, $validationRules);
                 $optField->setType('radio');
                 $this->addFieldToGroup($optField);
+                $i++;
             }
         }
 

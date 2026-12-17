@@ -2,6 +2,10 @@
 
 declare(strict_types=1);
 
+if (PHP_SAPI !== 'cli') {
+    exit;
+}
+
 $candidates = [
     dirname(__DIR__, 3) . '/autoload.php',
     dirname(__DIR__) . '/vendor/autoload.php',
@@ -21,7 +25,18 @@ if ($autoload === null) {
 }
 
 require_once $autoload;
+require_once __DIR__ . '/stub-wordpress.php';
 require_once __DIR__ . '/stub-form-view.php';
+
+// Mirrors init.php's registration, which only runs inside WordPress: the custom rule
+// namespace (v::wpNonce(), v::wpTerm()) must also be available to the unit tests.
+if (method_exists(\Respect\Validation\Factory::class, 'getDefaultInstance')) {
+    \Respect\Validation\Factory::setDefaultInstance(
+        \Respect\Validation\Factory::getDefaultInstance()
+            ->withRuleNamespace('WonderWp\\Component\\Form\\Validation\\Rules')
+            ->withExceptionNamespace('WonderWp\\Component\\Form\\Validation\\Exceptions')
+    );
+}
 
 spl_autoload_register(static function (string $class): void {
     $prefix = 'WonderWp\\Component\\Form\\Tests\\';

@@ -4,6 +4,7 @@ namespace WonderWp\Component\Form\Field;
 
 class TranslatedCategoryField extends AbstractCategoryField
 {
+    use TranslatableFieldTrait;
 
     /**
      * @inheritDoc
@@ -12,21 +13,17 @@ class TranslatedCategoryField extends AbstractCategoryField
     {
         foreach ($this->categories as $category) {
             /** @var \WP_Term $category */
-            $this->selectOptions[$category->term_id] = __('term_' . $category->slug, $this->getTextDomain());
+            $tradKey = 'term_' . $category->slug;
+            $trad    = __($tradKey, $this->getTextDomain());
+            if ($trad === $tradKey) {
+                $trad = stripslashes($category->name);
+            }
+            $this->selectOptions[$category->term_id] = $trad;
         }
 
         $this->setOptions($this->selectOptions);
 
         return $this;
-    }
-
-    /**
-    * Returns the translation domain
-    * @return string
-    */
-    private function getTextDomain()
-    {
-        return defined('WWP_THEME_TEXTDOMAIN') ? WWP_THEME_TEXTDOMAIN : 'default';
     }
 
 }

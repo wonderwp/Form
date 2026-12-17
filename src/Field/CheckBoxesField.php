@@ -31,7 +31,7 @@ class CheckBoxesField extends FieldGroup implements OptionsFieldInterface
         foreach ($this->options as $val => $label) {
             $optFieldName           = $name . '.' . $val . '';
             $defaultOptDisplayRules = [
-                'label'           => $label,
+                'label'           => esc_html((string) $label),
                 'inputAttributes' => [
                     'name'  => $name . '[' . $val . ']',
                     'value' => $val,

@@ -88,11 +88,16 @@ class FormViewReadOnly extends FormView
         if ($field instanceof OptionsFieldInterface) {
             $opts = $field->getOptions();
 
-            if (array_key_exists($val, $opts) && !empty($opts[$val])) {
-                $markup .= $opts[$val];
+            // A select/radio holds one option key; a checkbox group or multiple select holds several.
+            $labels = [];
+            foreach ((array) $val as $optionKey) {
+                if (is_scalar($optionKey) && !empty($opts[$optionKey]) && is_scalar($opts[$optionKey])) {
+                    $labels[] = esc_html((string) $opts[$optionKey]);
+                }
             }
+            $markup .= implode(', ', $labels);
         } else {
-            $markup .= print_r($val, true);
+            $markup .= esc_html(is_scalar($val) || $val === null ? (string) $val : (string) wp_json_encode($val));
         }
 
         return $markup;

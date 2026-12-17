@@ -123,8 +123,8 @@ interface FieldInterface
      * Can also be used to specify a set of default display rules you can merge $passedRules, then assign to the field display rules
      * @param array $passedRules
      *
-     * @see http://wonderwp.net/Framewok_components/Forms/The_Form_Fields.html#page_Display_Rules   Display rules doc
-     * @see https://github.com/wonderwp/Form/blob/develop/src/Field/AbstractField.php#L155 Implementation example
+     * @see https://wonderwp.net/Framewok_components/Forms/Rendering_a_form Display rules doc
+     * @see https://github.com/wonderwp/Form/blob/develop/src/Field/AbstractField.php Implementation example
      *
      * @return static
      */
@@ -134,8 +134,8 @@ interface FieldInterface
      * Should apply $passedRules to the field validation rules
      * Can also be used to specify a set of default validation rules you can merge $passedRules, then assign to the field validation rules
      *
-     * @see http://wonderwp.net/Framewok_components/Forms/The_Form_Fields.html#page_Validation_Rules Validation rules doc
-     * @see https://github.com/wonderwp/Form/blob/develop/src/Field/AbstractField.php#L175 Implementation example
+     * @see https://wonderwp.net/Framewok_components/Forms/Validating_submitted_data Validation rules doc
+     * @see https://github.com/wonderwp/Form/blob/develop/src/Field/AbstractField.php Implementation example
      *
      * @param Validator[] $passedRules
      *

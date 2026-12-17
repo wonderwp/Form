@@ -4,9 +4,10 @@ namespace WonderWp\Component\Form;
 
 use JsonSerializable;
 use WonderWp\Component\DependencyInjection\Container;
+use WonderWp\Component\Form\Field\CheckBoxesField;
 use WonderWp\Component\Form\Field\FieldGroup;
 use WonderWp\Component\Form\Field\FieldInterface;
-use function WonderWp\Functions\array_merge_recursive_distinct;
+use WonderWp\Component\Form\Field\OptionsFieldInterface;
 
 class Form implements FormInterface, JsonSerializable
 {
@@ -102,6 +103,12 @@ class Form implements FormInterface, JsonSerializable
             $group = isset($this->groups[$groupName]) ? $this->groups[$groupName] : null;
             if (is_object($group)) {
                 $group->addField($field);
+            } else {
+                _doing_it_wrong(
+                    __METHOD__,
+                    sprintf('Unknown group "%s" ; field "%s" was not added to the form.', $groupName, $field->getName()),
+                    '1.1.0'
+                );
             }
         } else {
             $this->fields[$field->getName()] = $field;
@@ -171,10 +178,6 @@ class Form implements FormInterface, JsonSerializable
     /** @inheritdoc */
     public function fill(array $data)
     {
-
-        $formData = $this->getValues();
-        $data     = array_merge_recursive_distinct($formData, $data);
-
         $fields = $this->getFields();
         if (!empty($fields)) {
             foreach ($fields as $f) {
@@ -189,16 +192,7 @@ class Form implements FormInterface, JsonSerializable
                 $fields = $group->getFields();
                 if (!empty($fields)) {
                     foreach ($fields as $f) {
-                        if ($f instanceof FieldGroup) {
-                            $groupedFields = $f->getGroup();
-                            if (!empty($groupedFields)) {
-                                foreach ($groupedFields as $groupedField) {
-                                    $this->fillField($groupedField, $data);
-                                }
-                            }
-                        } else {
-                            $this->fillField($f, $data);
-                        }
+                        $this->fillField($f, $data);
                     }
                 }
             }
@@ -208,45 +202,41 @@ class Form implements FormInterface, JsonSerializable
     }
 
     /**
+     * Reads the field's value from $data by its HTML name ("contact[email]", "tags[]"),
+     * exactly like FormValidator::validate() does, and sets it on the field. A field absent
+     * from $data becomes empty (null, or [] for a field that holds several values): this call
+     * replaces the field's value, it never merges with whatever value it held before.
+     *
+     * A plain FieldGroup (a visual container, e.g. a fieldset of otherwise unrelated fields) is
+     * transparent here: its own sub-fields are filled by their own name, not the group's. A group
+     * that also implements OptionsFieldInterface (RadioField, CheckBoxesField) is different: one
+     * value is submitted for the whole group, and its own setValue() already knows how to
+     * distribute it (by option key) across its generated sub-inputs.
+     *
      * @param FieldInterface $f
-     * @param mixed $data
+     * @param array $data
      *
      * @return static
      */
-    protected function fillField(FieldInterface $f, $data)
+    protected function fillField(FieldInterface $f, array $data)
     {
-        $displayRules = $f->getDisplayRules();
-        if (is_array($displayRules) && is_array($displayRules['inputAttributes']) && !empty($displayRules['inputAttributes']['name'])) {
-
-            // Case of field group
-            if ($f instanceof FieldGroup && is_array($data)) {
-                foreach ($f->getGroup() as $subField) {
-                    if (isset($data[$subField->getName()])) {
-                        $this->fillField($subField, $data);
-                    }
-                }
-            } else {
-                $name     = str_replace(']', '', $displayRules['inputAttributes']['name']);
-                $dataPath = explode('[', $name);
-
-                if (!empty($dataPath)) {
-                    foreach ($dataPath as $ndx) {
-                        if (empty($data[$ndx])) {
-                            $isMultiple = !empty($displayRules['inputAttributes']['multiple']);
-                            $data       = $isMultiple ? [] : null;
-                            continue;
-                        } else {
-                            $data = is_string($data[$ndx]) && strpos($data[$ndx], '\\\\') !== false ? str_replace('\\\\', '\\', $data[$ndx]) : $data[$ndx];
-                            if (is_string($data)) {
-                                $data = stripslashes($data);
-                            }
-                        }
-                    }
-                }
-
-                $f->setValue($data);
+        if ($f instanceof FieldGroup && !$f instanceof OptionsFieldInterface) {
+            foreach ($f->getGroup() as $subField) {
+                $this->fillField($subField, $data);
             }
+
+            return $this;
         }
+
+        $displayRules = $f->getDisplayRules();
+        if (!is_array($displayRules) || empty($displayRules['inputAttributes']['name'])) {
+            return $this;
+        }
+
+        $htmlName   = (string) $displayRules['inputAttributes']['name'];
+        $isMultiple = $f instanceof CheckBoxesField || !empty($displayRules['inputAttributes']['multiple']);
+
+        $f->setValue(FieldDataLocator::extract($htmlName, $data, $isMultiple));
 
         return $this;
     }

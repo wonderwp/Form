@@ -30,7 +30,7 @@ class CategoryField extends AbstractCategoryField
     {
         $branch = [];
         foreach ($categories as $cat) {
-            if ($cat->parent === $parentCatId) {
+            if ((int) $cat->parent === (int) $parentCatId) {
                 $this->selectOptions[$cat->term_id] = str_repeat(static::$spacer, $level) . $cat->name;
                 $children                           = $this->makeHierarchical($categories, $cat->term_id, $level + 1);
                 $cat->level                         = $level;

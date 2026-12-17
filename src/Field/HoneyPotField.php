@@ -2,6 +2,8 @@
 
 namespace WonderWp\Component\Form\Field;
 
+use Respect\Validation\Validator;
+
 class HoneyPotField extends InputField
 {
 
@@ -11,7 +13,7 @@ class HoneyPotField extends InputField
     public function __construct($name, $value = null, array $displayRules = [], array $validationRules = [])
     {
         if(empty($displayRules['label'])){
-            $displayRules['label'] = __($name.'.trad');
+            $displayRules['label'] = __('Leave this field empty');
         }
         if(empty($displayRules['inputAttributes'])){
             $displayRules['inputAttributes'] = [];
@@ -20,7 +22,13 @@ class HoneyPotField extends InputField
             $displayRules['inputAttributes']['class']=[];
         }
         $displayRules['inputAttributes']['class'][] = 'shouldbefilled';
+        $displayRules['inputAttributes']['tabindex'] = -1;
+        $displayRules['inputAttributes']['autocomplete'] = 'off';
         $displayRules['wrapAttributes']['style'] = 'display: none';
+        $displayRules['wrapAttributes']['aria-hidden'] = 'true';
+
+        // Humans never see this field: any value means a bot (FORM-002).
+        $validationRules[] = Validator::not(Validator::notEmpty());
 
         parent::__construct($name, $value, $displayRules, $validationRules);
     }

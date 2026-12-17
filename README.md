@@ -15,15 +15,12 @@ composer install
 composer test
 ```
 
-Testing strategy: [wonderwp/docs/testing.md](https://github.com/wonderwp/wonderwp/blob/chore/deps-max/docs/testing.md)
+### Integration (real WordPress — any host project)
 
-## Testing
-
-### Unit (CI)
+From the root of a WordPress project that requires the package (prefix with `ddev` under DDEV). The smoke script builds a form, validates it and renders it against real WordPress functions.
 
 ```bash
-composer install
-composer test
+wp eval-file vendor/wonderwp/form/tests/Integration/smoke-form-render-validate.php
 ```
 
 Testing strategy: [wonderwp/docs/testing.md](https://github.com/wonderwp/wonderwp/blob/chore/deps-max/docs/testing.md)

@@ -17,4 +17,13 @@ class PasswordField extends InputField
 
         $this->displayRules['inputAttributes']['class'][] = 'text';
     }
+
+    /** @inheritdoc */
+    public function jsonSerialize(): mixed
+    {
+        $vars          = parent::jsonSerialize();
+        $vars['value'] = null;
+
+        return $vars;
+    }
 }

@@ -2,9 +2,6 @@
 
 namespace WonderWp\Component\Form;
 
-use Respect\Validation\Rules\Length;
-use Respect\Validation\Rules\Max;
-use Respect\Validation\Rules\Min;
 use Respect\Validation\Rules\NotEmpty;
 use Respect\Validation\Rules\Regex;
 use Respect\Validation\Validator;
@@ -13,7 +10,6 @@ use WonderWp\Component\Form\Field\FieldGroupInterface;
 use WonderWp\Component\Form\Field\FieldInterface;
 use WonderWp\Component\Form\Field\SelectField;
 use function WonderWp\Functions\array_merge_recursive_distinct;
-use function WonderWp\Functions\paramsToHtml;
 
 class FormView implements FormViewInterface
 {
@@ -104,7 +100,7 @@ class FormView implements FormViewInterface
 
         unset($options['showFormTag']);
 
-        $htmlOptions = paramsToHtml($options);
+        $htmlOptions = $this->htmlAttributes($options);
 
         return "<form {$htmlOptions}>";
     }
@@ -148,7 +144,7 @@ class FormView implements FormViewInterface
         $fields = $group->getFields();
 
         if (!empty($fields)) {
-            $displayRules = paramsToHtml($group->getDisplayRules());
+            $displayRules = $this->htmlAttributes($group->getDisplayRules());
             $markup       .= "<fieldset {$displayRules}>";
             $markup       .= '<legend class="hndle ui-sortable-handle">';
             $markup       .= $group->getTitle();
@@ -244,7 +240,7 @@ class FormView implements FormViewInterface
             $markup .= $displayRules['before-wrap'];
         }
 
-        $markup .= '<div ' . paramsToHtml($wrapAttributes) . '>';
+        $markup .= '<div ' . $this->htmlAttributes($wrapAttributes) . '>';
 
         if (!empty($displayRules['before'])) {
             $markup .= $displayRules['before'];
@@ -283,7 +279,7 @@ class FormView implements FormViewInterface
         }
         $attributes = array_merge_recursive_distinct($validationAttributes, $attributes);
 
-        $htmlAttributes = paramsToHtml($attributes);
+        $htmlAttributes = $this->htmlAttributes($attributes);
         $markup         = "<label {$htmlAttributes}>";
         $markup         .= $this->getValidationLabelContent($displayRules['label'], $field);
         $markup         .= '</label>';
@@ -306,9 +302,13 @@ class FormView implements FormViewInterface
         $type                 = $field->getType();
         $displayRules         = $field->getDisplayRules();
         $validationRules      = $field->getValidationRules();
-        $attributes           = array_key_exists('inputAttributes', $displayRules) ? $displayRules['inputAttributes'] : [];
-        $validationAttributes = $this->getValidationInputAttributes($validationRules);
-        $attributes           = array_merge_recursive_distinct($validationAttributes, $attributes);
+        $attributes = array_key_exists('inputAttributes', $displayRules) ? $displayRules['inputAttributes'] : [];
+        // A group's own wrapping tag (a <div>) is not the input itself: attributes derived from
+        // validation rules (e.g. "required") belong on its rendered sub-fields, not on it (D5).
+        if (!$field instanceof FieldGroupInterface) {
+            $validationAttributes = $this->getValidationInputAttributes($validationRules);
+            $attributes           = array_merge_recursive_distinct($validationAttributes, $attributes);
+        }
 
         //Classes
         if (empty($attributes['class'])) {
@@ -349,7 +349,7 @@ class FormView implements FormViewInterface
                 unset($attributes['name']);
             }
         }
-        $markup .= ' ' . paramsToHtml($attributes);
+        $markup .= ' ' . $this->htmlAttributes($attributes);
 
         //Close opening tag
         if ($tag != 'input') {
@@ -392,21 +392,23 @@ class FormView implements FormViewInterface
 
         //Value
         if ($tag === 'input') {
-            if (is_array($val) || is_object($val)) {
-                $val = json_encode($val);
-            }
-
             if ($type === 'checkbox') {
                 //The value markup has been handled via input attributes in this case
                 $cbValue = $displayRules['inputAttributes']['value'];
                 $markup  .= \checked($field->getValue(), $cbValue, false);
+            } elseif (array_key_exists('value', $displayRules['inputAttributes'] ?? [])) {
+                // A value already set via display rules (e.g. a radio button's own option value)
+                // is already rendered by fieldStart(): do not render a second "value" attribute (D5).
             } else {
-                $markup .= " value=\"{$val}\" ";
+                if ($type === 'password') {
+                    $val = null; // never send a password back to the browser (FORM-005)
+                }
+                $markup .= ' value="' . esc_attr($this->stringifyValue($val)) . '" ';
             }
         }
 
         if ($tag === 'textarea') {
-            $markup .= $val;
+            $markup .= esc_textarea($this->stringifyValue($val));
         }
 
         if ($tag === 'button' && array_key_exists('label', $displayRules) && $displayRules['label'] !== false) {
@@ -425,12 +427,31 @@ class FormView implements FormViewInterface
         }
 
         if ($tag === 'div' && !$field instanceof FieldGroupInterface) {
+            // This is the markup wp_editor() produced for an EditorField: trusted HTML, not escaped.
             if (is_string($val)) {
                 $markup .= $val;
             }
         }
 
         return $markup;
+    }
+
+    /**
+     * The string written in the markup for a field value, BEFORE escaping.
+     * Arrays and objects (unexpected for a single input) stay JSON encoded, as before.
+     *
+     * @param mixed $val
+     */
+    protected function stringifyValue($val): string
+    {
+        if ($val === null || $val === false) {
+            return '';
+        }
+        if (is_array($val) || is_object($val)) {
+            return (string) wp_json_encode($val);
+        }
+
+        return (string) $val;
     }
 
     /**
@@ -444,7 +465,7 @@ class FormView implements FormViewInterface
     protected function buildSelectOption(SelectField $field, $label, $value, $isMultiple)
     {
         if (is_array($label)) {
-            $markup = "<optgroup label=\"{$value}\">";
+            $markup = '<optgroup label="' . esc_attr((string) $value) . '">';
 
             foreach ($label as $value => $realLabel) {
                 $markup .= $this->buildSelectOption($field, $realLabel, $value, $isMultiple);
@@ -461,7 +482,7 @@ class FormView implements FormViewInterface
             $selected = \selected($field->getValue(), $value, false);
         }
 
-        return "<option value=\"{$value}\" {$selected}>{$label}</option>";
+        return '<option value="' . esc_attr((string) $value) . '" ' . $selected . '>' . esc_html((string) $label) . '</option>';
     }
 
     /** @inheritdoc */
@@ -523,9 +544,9 @@ class FormView implements FormViewInterface
             $attributes['for'] = $displayRules['inputAttributes']['id'];
         }
 
-        $attributesHtml = paramsToHtml($attributes);
+        $attributesHtml = $this->htmlAttributes($attributes);
         $markup         = "<label {$attributesHtml}>";
-        $markup         .= implode(', ', $errors);
+        $markup         .= implode(', ', array_map(static fn ($e) => esc_html((string) $e), $errors));
         $markup         .= '</label>';
 
         return $markup;
@@ -603,9 +624,9 @@ class FormView implements FormViewInterface
 
         if ($options['showSubmit']) {
             $markup .= '<div class="submitFormField">
-                <button ' . paramsToHtml($options['btnAttributes']) . '>' . $options['submitLabel'] . '</button>';
+                <button ' . $this->htmlAttributes($options['btnAttributes']) . '>' . $options['submitLabel'] . '</button>';
             if ($options['showReset']) {
-                $markup .= '  <button ' . paramsToHtml($options['resetbtnAttributes']) . '>' . $options['resetLabel'] . '</button>';
+                $markup .= '  <button ' . $this->htmlAttributes($options['resetbtnAttributes']) . '>' . $options['resetLabel'] . '</button>';
             }
             $markup .= '</div>';
         }
@@ -633,10 +654,44 @@ class FormView implements FormViewInterface
         
         $regexRule = $validator::getRule($validationRules, Regex::class);
         if ($regexRule instanceof Regex) {
-            $attributes['pattern'] = htmlentities(trim($regexRule->regex,'/'));
+            $pattern = $this->getRegexPattern($regexRule);
+            if ($pattern !== null) {
+                $attributes['pattern'] = htmlentities($pattern);
+            }
         }
 
         return $attributes;
+    }
+
+    /**
+     * Regex::$regex is private in Respect\Validation 2.x: read it through reflection. Only
+     * returns a pattern usable as the HTML "pattern" attribute: a "/.../ " delimited regex with
+     * no modifier (a "#...#i" pattern, for instance, would give a wrong HTML pattern) (D2).
+     */
+    protected function getRegexPattern(Regex $regexRule): ?string
+    {
+        try {
+            $property = new \ReflectionProperty(Regex::class, 'regex');
+            $regex    = $property->getValue($regexRule);
+        } catch (\ReflectionException $e) {
+            return null;
+        }
+
+        if (!is_string($regex) || $regex === '' || $regex[0] !== '/') {
+            return null;
+        }
+
+        $closingPos = strrpos($regex, '/');
+        if ($closingPos === 0) {
+            return null;
+        }
+
+        $modifiers = substr($regex, $closingPos + 1);
+        if ($modifiers !== '') {
+            return null;
+        }
+
+        return substr($regex, 1, $closingPos - 1);
     }
 
     /**
@@ -683,5 +738,32 @@ class FormView implements FormViewInterface
     protected function getFormValidator()
     {
         return $this->validator;
+    }
+
+    /**
+     * HTML attribute string. Values are escaped with esc_attr(); names that are not valid
+     * attribute names are dropped. An array value is joined with spaces (classes),
+     * a null value renders a bare attribute (e.g. "required") (FORM-003).
+     */
+    protected function htmlAttributes(array $attributes): string
+    {
+        $html = '';
+        foreach ($attributes as $name => $value) {
+            if (!is_string($name) || !preg_match('/^[a-zA-Z_:][a-zA-Z0-9_:.-]*$/', $name)) {
+                continue;
+            }
+            if (is_array($value)) {
+                $value = implode(' ', array_filter(array_map(static fn ($v) => is_scalar($v) ? (string) $v : '', $value), 'strlen'));
+            } elseif (is_object($value)) {
+                $value = method_exists($value, '__toString') ? (string) $value : '';
+            }
+            if ($value === null) {
+                $html .= ' ' . $name;
+                continue;
+            }
+            $html .= ' ' . $name . '="' . esc_attr((string) $value) . '"';
+        }
+
+        return $html;
     }
 }
