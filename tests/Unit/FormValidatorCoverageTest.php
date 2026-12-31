@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use Respect\Validation\Validator as v;
 use WonderWp\Component\DependencyInjection\Container;
 use WonderWp\Component\Form\Field\CheckBoxesField;
+use WonderWp\Component\Form\Field\DateField;
 use WonderWp\Component\Form\Field\HoneyPotField;
 use WonderWp\Component\Form\Field\InputField;
 use WonderWp\Component\Form\Field\RadioField;
@@ -106,6 +107,13 @@ class FormValidatorCoverageTest extends TestCase
 
         $this->assertArrayHasKey('structure', $errors['n']);
         $this->assertStringContainsString('single value', $errors['n']['structure']);
+    }
+
+    public function testDateFieldAcceptsDateTimeValue()
+    {
+        $field = new DateField('dob', null);
+
+        $this->assertSame([], $this->validate($field, ['dob' => new \DateTimeImmutable('1989-02-09')]));
     }
 
     public function testNestedHtmlNameIsReadByValidator()

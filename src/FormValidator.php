@@ -151,7 +151,9 @@ class FormValidator implements FormValidatorInterface
         $isCheckboxes = $field instanceof CheckBoxesField; // value: [optionKey => optionKey]
         $isMultiple    = $isCheckboxes || !empty($displayRules['inputAttributes']['multiple']);
 
-        if (!$isMultiple && !is_scalar($value)) {
+        // DateField / DateTimeField keep a DateTime after ModelForm hydration; FormView
+        // already formats those objects. Treat them as a single value, not as an array.
+        if (!$isMultiple && !is_scalar($value) && !$value instanceof \DateTimeInterface) {
             return __('This field expects a single value.', $translationDomain);
         }
         if ($isMultiple && !is_array($value)) {
